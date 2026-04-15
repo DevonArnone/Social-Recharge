@@ -6,8 +6,10 @@ struct FriendDetailView: View {
 
     @Environment(\.modelContext) private var modelContext
     @State private var showingLog = false
+    @State private var showingEdit = false
     @State private var weather: LoadingState<WeatherData> = .idle
     @State private var countryInfo: LoadingState<CountryInfo> = .idle
+    @State private var holidays: LoadingState<[Holiday]> = .idle
 
     private var sortedInteractions: [Interaction] {
         friend.interactions.sorted { $0.date > $1.date }
@@ -18,21 +20,27 @@ struct FriendDetailView: View {
             VStack(spacing: 16) {
                 profileHeader
                 urgencyCard
-
-                Button { showingLog = true } label: {
-                    Label("Log Interaction", systemImage: "plus.circle.fill")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                        .background(Color.orange)
-                        .foregroundStyle(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
-                }
-
                 weatherCard
+                holidayCard
+
+                HStack(spacing: 12) {
+                    Button { showingLog = true } label: {
+                        Label("Log Interaction", systemImage: "plus.circle.fill")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                            .padding()
+                            .background(Color.orange)
+                            .foregroundStyle(.white)
+                            .clipShape(RoundedRectangle(cornerRadius: 14))
+                    }
+                }
 
                 if !friend.interactions.isEmpty {
                     interactionHistory
+                }
+
+                if !friend.notes.isEmpty {
+                    notesCard
                 }
             }
             .padding()
@@ -40,14 +48,22 @@ struct FriendDetailView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle(friend.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Edit") { showingEdit = true }
+            }
+        }
         .sheet(isPresented: $showingLog) {
             LogInteractionView(friend: friend)
+        }
+        .sheet(isPresented: $showingEdit) {
+            AddFriendView(existing: friend)
         }
         .task {
             async let w: () = loadWeather()
             async let c: () = loadCountry()
-            await w
-            await c
+            async let h: () = loadHolidays()
+            await w; await c; await h
         }
     }
 
@@ -86,9 +102,13 @@ struct FriendDetailView: View {
                         .foregroundStyle(.orange)
                         .clipShape(Capsule())
                 }
-                if let region = countryInfo.value?.region {
-                    Text(region)
+                if let info = countryInfo.value {
+                    Text(info.region)
                         .font(.caption).foregroundStyle(.secondary)
+                    if let tz = info.timezone {
+                        Text(tz)
+                            .font(.caption2).foregroundStyle(Color(.tertiaryLabel))
+                    }
                 }
             }
         }
@@ -126,15 +146,7 @@ struct FriendDetailView: View {
     private var weatherCard: some View {
         switch weather {
         case .loading:
-            HStack(spacing: 10) {
-                ProgressView().tint(.orange)
-                Text("Checking weather nearby...")
-                    .font(.subheadline).foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding()
-            .background(Color(.secondarySystemGroupedBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 16))
+            loadingCard("Checking weather nearby...")
 
         case .loaded(let data):
             HStack(spacing: 16) {
@@ -155,21 +167,37 @@ struct FriendDetailView: View {
             .clipShape(RoundedRectangle(cornerRadius: 16))
 
         case .failed:
-            HStack(spacing: 10) {
-                Image(systemName: "cloud.slash")
-                    .foregroundStyle(.secondary)
-                Text("Weather unavailable")
-                    .font(.subheadline).foregroundStyle(.secondary)
-                Spacer()
-                Button("Retry") { Task { await loadWeather() } }
-                    .font(.caption).tint(.orange)
+            errorCard(icon: "cloud.slash", message: "Weather unavailable") {
+                Task { await loadWeather() }
+            }
+
+        default:
+            EmptyView()
+        }
+    }
+
+    @ViewBuilder
+    private var holidayCard: some View {
+        if case .loaded(let list) = holidays, !list.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(list, id: \.name) { holiday in
+                    HStack(spacing: 12) {
+                        Text("🎊")
+                            .font(.title3)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(holiday.name)
+                                .font(.subheadline).fontWeight(.semibold)
+                            let days = holiday.daysUntil
+                            Text(days == 0 ? "Today!" : days == 1 ? "Tomorrow" : "In \(days) days — good time to reach out")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                    }
+                }
             }
             .padding()
             .background(Color(.secondarySystemGroupedBackground))
             .clipShape(RoundedRectangle(cornerRadius: 16))
-
-        default:
-            EmptyView()
         }
     }
 
@@ -209,13 +237,52 @@ struct FriendDetailView: View {
         }
     }
 
+    private var notesCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Notes", systemImage: "note.text")
+                .font(.caption).fontWeight(.semibold)
+                .foregroundStyle(.secondary)
+            Text(friend.notes)
+                .font(.subheadline)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func loadingCard(_ message: String) -> some View {
+        HStack(spacing: 10) {
+            ProgressView().tint(.orange)
+            Text(message)
+                .font(.subheadline).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func errorCard(icon: String, message: String, retry: @escaping () -> Void) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon).foregroundStyle(.secondary)
+            Text(message)
+                .font(.subheadline).foregroundStyle(.secondary)
+            Spacer()
+            Button("Retry", action: retry)
+                .font(.caption).tint(.orange)
+        }
+        .padding()
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+    }
+
     private func loadWeather() async {
         guard !friend.city.isEmpty else { return }
         weather = .loading
         do {
             if let coord = try await GeocodingService.shared.coordinate(for: friend.city) {
-                let data = try await WeatherService.weather(at: coord)
-                weather = .loaded(data)
+                weather = .loaded(try await WeatherService.weather(at: coord))
             } else {
                 weather = .idle
             }
@@ -228,10 +295,20 @@ struct FriendDetailView: View {
         guard !friend.countryCode.isEmpty else { return }
         countryInfo = .loading
         do {
-            let info = try await CountryService.shared.info(code: friend.countryCode)
-            countryInfo = .loaded(info)
+            countryInfo = .loaded(try await CountryService.shared.info(code: friend.countryCode))
         } catch {
             countryInfo = .idle
+        }
+    }
+
+    private func loadHolidays() async {
+        guard !friend.countryCode.isEmpty else { return }
+        holidays = .loading
+        do {
+            let list = try await HolidayService.upcomingHolidays(countryCode: friend.countryCode, limit: 2)
+            holidays = .loaded(list)
+        } catch {
+            holidays = .idle
         }
     }
 }
@@ -243,12 +320,7 @@ struct FriendDetailView: View {
     let friend = Friend(name: "Maya Johnson", closeness: .close, city: "San Francisco", countryCode: "US")
     container.mainContext.insert(friend)
 
-    let interactions: [(InteractionType, Int, String)] = [
-        (.hangout, 10, "Coffee at Blue Bottle"),
-        (.call,    25, "Caught up for an hour"),
-        (.text,    40, ""),
-    ]
-    for (type, daysAgo, note) in interactions {
+    for (type, daysAgo, note) in [(InteractionType.hangout, 10, "Coffee at Blue Bottle"), (.call, 25, "Caught up for an hour"), (.text, 40, "")] {
         let interaction = Interaction(
             type: type,
             date: Calendar.current.date(byAdding: .day, value: -daysAgo, to: .now)!,
