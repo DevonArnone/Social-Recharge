@@ -1,26 +1,23 @@
-//
-//  FriendDetailView.swift
-//  Social Recharge
-//
-//  Created by Devon Arnone on 4/4/26.
-//
-
 import SwiftUI
 import SwiftData
 
 struct FriendDetailView: View {
     let friend: Friend
 
+    @Environment(\.modelContext) private var modelContext
     @State private var showingLog = false
     @State private var weather: LoadingState<WeatherData> = .idle
     @State private var countryInfo: LoadingState<CountryInfo> = .idle
 
+    private var sortedInteractions: [Interaction] {
+        friend.interactions.sorted { $0.date > $1.date }
+    }
+
     var body: some View {
         ScrollView {
-            VStack(spacing: 20) {
+            VStack(spacing: 16) {
                 profileHeader
                 urgencyCard
-                weatherCard
 
                 Button { showingLog = true } label: {
                     Label("Log Interaction", systemImage: "plus.circle.fill")
@@ -32,33 +29,10 @@ struct FriendDetailView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 14))
                 }
 
+                weatherCard
+
                 if !friend.interactions.isEmpty {
-                    // TODO: maybe add swipe to delete on these rows later
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("History")
-                            .font(.headline)
-                        ForEach(friend.interactions.sorted { $0.date > $1.date }) { interaction in
-                            HStack(spacing: 12) {
-                                Image(systemName: interaction.type.icon)
-                                    .foregroundStyle(.orange)
-                                    .frame(width: 28)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(interaction.type.rawValue)
-                                        .font(.subheadline).fontWeight(.medium)
-                                    if !interaction.note.isEmpty {
-                                        Text(interaction.note)
-                                            .font(.caption).foregroundStyle(.secondary)
-                                    }
-                                }
-                                Spacer()
-                                Text(interaction.date.formatted(.dateTime.month(.abbreviated).day()))
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                            .padding()
-                            .background(Color(.secondarySystemGroupedBackground))
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
-                        }
-                    }
+                    interactionHistory
                 }
             }
             .padding()
@@ -70,11 +44,12 @@ struct FriendDetailView: View {
             LogInteractionView(friend: friend)
         }
         .task {
-            await loadLiveData()
+            async let w: () = loadWeather()
+            async let c: () = loadCountry()
+            await w
+            await c
         }
     }
-
-    // MARK: - Profile Header
 
     private var profileHeader: some View {
         VStack(spacing: 14) {
@@ -82,27 +57,39 @@ struct FriendDetailView: View {
                 Circle()
                     .stroke(friend.urgencyTier.color, lineWidth: 3)
                     .frame(width: 98, height: 98)
-                AvatarView(name: friend.name, photoURL: friend.photoURL, size: 90)
+                AvatarView(friend: friend, size: 90)
             }
             VStack(spacing: 6) {
                 HStack(spacing: 6) {
                     Text(friend.name)
                         .font(.title2).fontWeight(.bold)
-                    if let flag = countryInfo.value?.flag {
-                        Text(flag)
-                            .font(.title2)
+                    let flag = countryInfo.value?.flag ?? friend.flagEmoji
+                    if !flag.isEmpty {
+                        Text(flag).font(.title2)
                     }
                 }
-                if let city = friend.city, !city.isEmpty {
-                    Label(city, systemImage: "mappin")
+                if !friend.city.isEmpty {
+                    Label(friend.city, systemImage: "mappin")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
-                Text(friend.closeness.rawValue)
-                    .font(.caption).fontWeight(.medium)
-                    .padding(.horizontal, 12).padding(.vertical, 5)
-                    .background(Color.orange.opacity(0.12))
-                    .foregroundStyle(.orange)
-                    .clipShape(Capsule())
+                HStack(spacing: 8) {
+                    Text(friend.relationshipType)
+                        .font(.caption).fontWeight(.medium)
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(Color(.tertiarySystemFill))
+                        .clipShape(Capsule())
+
+                    Text(friend.closeness.rawValue)
+                        .font(.caption).fontWeight(.medium)
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(Color.orange.opacity(0.12))
+                        .foregroundStyle(.orange)
+                        .clipShape(Capsule())
+                }
+                if let region = countryInfo.value?.region {
+                    Text(region)
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
         .frame(maxWidth: .infinity)
@@ -110,8 +97,6 @@ struct FriendDetailView: View {
         .background(Color(.secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 16))
     }
-
-    // MARK: - Urgency Card
 
     private var urgencyCard: some View {
         HStack {
@@ -137,8 +122,6 @@ struct FriendDetailView: View {
         .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
-    // MARK: - Weather Card
-
     @ViewBuilder
     private var weatherCard: some View {
         switch weather {
@@ -160,7 +143,7 @@ struct FriendDetailView: View {
                     .foregroundStyle(.orange)
                     .frame(width: 44)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("\(data.temperature)°F near \(friend.city ?? "them")")
+                    Text("\(data.temperature)°F near \(friend.city)")
                         .font(.subheadline).fontWeight(.semibold)
                     Text(data.description)
                         .font(.caption).foregroundStyle(.secondary)
@@ -171,56 +154,93 @@ struct FriendDetailView: View {
             .background(Color(.secondarySystemGroupedBackground))
             .clipShape(RoundedRectangle(cornerRadius: 16))
 
+        case .failed:
+            HStack(spacing: 10) {
+                Image(systemName: "cloud.slash")
+                    .foregroundStyle(.secondary)
+                Text("Weather unavailable")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                Spacer()
+                Button("Retry") { Task { await loadWeather() } }
+                    .font(.caption).tint(.orange)
+            }
+            .padding()
+            .background(Color(.secondarySystemGroupedBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+
         default:
             EmptyView()
         }
     }
 
-    // MARK: - Data loading
+    private var interactionHistory: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("History")
+                .font(.headline)
 
-    private func loadLiveData() async {
-        await loadWeather()
-        await loadCountry()
+            ForEach(sortedInteractions) { interaction in
+                HStack(spacing: 12) {
+                    Image(systemName: interaction.type.icon)
+                        .foregroundStyle(.orange)
+                        .frame(width: 28)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(interaction.type.rawValue)
+                            .font(.subheadline).fontWeight(.medium)
+                        if !interaction.note.isEmpty {
+                            Text(interaction.note)
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                    Text(interaction.date.formatted(.dateTime.month(.abbreviated).day()))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .padding()
+                .background(Color(.secondarySystemGroupedBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                    Button(role: .destructive) {
+                        modelContext.delete(interaction)
+                    } label: {
+                        Label("Delete", systemImage: "trash")
+                    }
+                }
+            }
+        }
     }
 
     private func loadWeather() async {
-        guard let city = friend.city else { return }
+        guard !friend.city.isEmpty else { return }
         weather = .loading
         do {
-            let parts = [city, friend.country].compactMap { $0 }
-            let query = parts.joined(separator: ", ")
-            if let coord = try await GeocodingService.shared.coordinate(for: query) {
+            if let coord = try await GeocodingService.shared.coordinate(for: friend.city) {
                 let data = try await WeatherService.weather(at: coord)
                 weather = .loaded(data)
             } else {
                 weather = .idle
             }
         } catch {
-            print("Weather fetch failed for \(friend.name): \(error.localizedDescription)")
-            weather = .idle
+            weather = .failed(error)
         }
     }
 
     private func loadCountry() async {
-        guard let countryName = friend.country, !countryName.isEmpty else { return }
+        guard !friend.countryCode.isEmpty else { return }
         countryInfo = .loading
         do {
-            let info = try await CountryService.shared.info(for: countryName)
+            let info = try await CountryService.shared.info(code: friend.countryCode)
             countryInfo = .loaded(info)
         } catch {
-            print("Country info fetch failed for \(countryName): \(error.localizedDescription)")
             countryInfo = .idle
         }
     }
 }
 
-// MARK: - Preview
-
 #Preview {
     let config = ModelConfiguration(isStoredInMemoryOnly: true)
     let container = try! ModelContainer(for: Friend.self, Interaction.self, configurations: config)
 
-    let friend = Friend(name: "Maya Johnson", closeness: .close, city: "San Francisco", country: "United States")
+    let friend = Friend(name: "Maya Johnson", closeness: .close, city: "San Francisco", countryCode: "US")
     container.mainContext.insert(friend)
 
     let interactions: [(InteractionType, Int, String)] = [

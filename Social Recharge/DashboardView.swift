@@ -1,10 +1,3 @@
-//
-//  DashboardView.swift
-//  Social Recharge
-//
-//  Created by Devon Arnone on 4/8/26.
-//
-
 import SwiftUI
 import SwiftData
 
@@ -20,14 +13,13 @@ struct DashboardView: View {
     private var wellFriends: [Friend] {
         friends
             .filter { $0.urgencyTier == .good }
-            .sorted { ($0.lastInteractionDate ?? .distantPast) > ($1.lastInteractionDate ?? .distantPast) }
+            .sorted { $0.lastContactDate > $1.lastContactDate }
     }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    // Summary pills
                     HStack(spacing: 12) {
                         StatPill(
                             value: "\(urgentFriends.count)",
@@ -41,12 +33,10 @@ struct DashboardView: View {
                     if friends.isEmpty {
                         emptyState
                     } else {
-                        // Priority card — most urgent friend gets the spotlight
                         if let topFriend = urgentFriends.first {
                             priorityCard(for: topFriend)
                         }
 
-                        // Remaining urgent friends
                         if urgentFriends.count > 1 {
                             friendSection(
                                 title: "Also Reach Out",
@@ -66,8 +56,6 @@ struct DashboardView: View {
         }
     }
 
-    // MARK: - Priority Card
-
     private func priorityCard(for friend: Friend) -> some View {
         NavigationLink(destination: FriendDetailView(friend: friend)) {
             HStack(spacing: 16) {
@@ -75,7 +63,7 @@ struct DashboardView: View {
                     Circle()
                         .stroke(friend.urgencyTier.color, lineWidth: 3)
                         .frame(width: 70, height: 70)
-                    AvatarView(name: friend.name, photoURL: friend.photoURL, size: 62)
+                    AvatarView(friend: friend, size: 62)
                 }
 
                 VStack(alignment: .leading, spacing: 5) {
@@ -88,15 +76,14 @@ struct DashboardView: View {
                     Text(friend.lastContactLabel)
                         .font(.subheadline)
                         .foregroundStyle(friend.urgencyTier.color)
-                    if let city = friend.city {
-                        Label(city, systemImage: "mappin")
+                    if !friend.city.isEmpty {
+                        Label(friend.city, systemImage: "mappin")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
 
                 Spacer()
-
                 Image(systemName: "chevron.right")
                     .font(.caption)
                     .foregroundStyle(Color(.tertiaryLabel))
@@ -112,22 +99,48 @@ struct DashboardView: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: - Section
-
     private func friendSection(title: String, friends: [Friend]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title)
                 .font(.headline)
             ForEach(friends) { friend in
                 NavigationLink(destination: FriendDetailView(friend: friend)) {
-                    FriendCard(friend: friend)
+                    friendRowCard(friend)
                 }
                 .buttonStyle(.plain)
             }
         }
     }
 
-    // MARK: - Empty State
+    private func friendRowCard(_ friend: Friend) -> some View {
+        HStack(spacing: 0) {
+            Rectangle()
+                .fill(friend.urgencyTier.color)
+                .frame(width: 4)
+
+            HStack(spacing: 12) {
+                AvatarView(friend: friend, size: 48)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(friend.name)
+                        .font(.headline).foregroundStyle(.primary)
+                    HStack(spacing: 4) {
+                        Text(friend.lastContactLabel)
+                            .font(.subheadline).foregroundStyle(.secondary)
+                        Text("·").foregroundStyle(Color(.tertiaryLabel))
+                        Text(friend.relationshipType)
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundStyle(Color(.tertiaryLabel))
+            }
+            .padding()
+        }
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
 
     private var emptyState: some View {
         VStack(spacing: 12) {
@@ -144,8 +157,6 @@ struct DashboardView: View {
         .padding(.top, 60)
     }
 }
-
-// MARK: - Stat Pill
 
 struct StatPill: View {
     let value: String
@@ -169,18 +180,16 @@ struct StatPill: View {
     }
 }
 
-// MARK: - Preview
-
 #Preview {
     let config = ModelConfiguration(isStoredInMemoryOnly: true)
     let container = try! ModelContainer(for: Friend.self, Interaction.self, configurations: config)
 
     let sampleData: [(String, ClosenessLevel, Int, InteractionType)] = [
-        ("Alex Chen",      .close,  3,  .hangout),
-        ("Maya Johnson",   .close,  10, .call),
-        ("Jordan Lee",     .good,   20, .text),
-        ("Sam Torres",     .good,   30, .facetime),
-        ("Casey Williams", .casual, 3,  .text),
+        ("Alex Chen",      .close,   3,  .hangout),
+        ("Maya Johnson",   .close,   10, .call),
+        ("Jordan Lee",     .regular, 20, .text),
+        ("Sam Torres",     .regular, 30, .facetime),
+        ("Casey Williams", .casual,  3,  .text),
     ]
     for (name, closeness, daysAgo, type) in sampleData {
         let friend = Friend(name: name, closeness: closeness)

@@ -1,10 +1,3 @@
-//
-//  FriendMapView.swift
-//  Social Recharge
-//
-//  Created by Devon Arnone on 4/8/26.
-//
-
 import SwiftUI
 import SwiftData
 import MapKit
@@ -15,7 +8,7 @@ struct FriendMapView: View {
 
     @State private var geocoded: [UUID: CLLocationCoordinate2D] = [:]
     @State private var cameraPosition: MapCameraPosition = .automatic
-    @State private var selectedFriend: Friend? = nil
+    @State private var selectedFriend: Friend?
     @State private var isGeocoding = false
 
     private var annotatedFriends: [(friend: Friend, coordinate: CLLocationCoordinate2D)] {
@@ -32,16 +25,13 @@ struct FriendMapView: View {
                     ForEach(annotatedFriends, id: \.friend.id) { item in
                         Annotation(item.friend.name, coordinate: item.coordinate, anchor: .bottom) {
                             FriendMapPin(friend: item.friend)
-                                .onTapGesture {
-                                    selectedFriend = item.friend
-                                }
+                                .onTapGesture { selectedFriend = item.friend }
                         }
                     }
                 }
                 .mapStyle(.standard(elevation: .realistic))
                 .ignoresSafeArea(edges: .bottom)
 
-                // Loading indicator while geocoding
                 if isGeocoding && geocoded.isEmpty {
                     ProgressView("Locating friends...")
                         .padding(.horizontal, 16).padding(.vertical, 10)
@@ -61,13 +51,12 @@ struct FriendMapView: View {
                 }
                 .presentationDetents([.medium, .large])
             }
-            .task {
-                await geocodeFriends()
+            .task { await geocodeFriends() }
+            .onChange(of: friends.count) {
+                Task { await geocodeFriends() }
             }
         }
     }
-
-    // MARK: - Legend
 
     private var legendOverlay: some View {
         HStack(spacing: 10) {
@@ -79,34 +68,24 @@ struct FriendMapView: View {
 
     private func legendPill(color: Color, label: String) -> some View {
         HStack(spacing: 5) {
-            Circle()
-                .fill(color)
-                .frame(width: 8, height: 8)
-            Text(label)
-                .font(.caption2).fontWeight(.medium)
+            Circle().fill(color).frame(width: 8, height: 8)
+            Text(label).font(.caption2).fontWeight(.medium)
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
         .background(.ultraThinMaterial, in: Capsule())
     }
 
-    // MARK: - Geocoding
-
     private func geocodeFriends() async {
         isGeocoding = true
         for friend in friends {
-            guard geocoded[friend.id] == nil else { continue }
-            let parts = [friend.city, friend.country].compactMap { $0 }
-            guard !parts.isEmpty else { continue }
-            let query = parts.joined(separator: ", ")
-            if let coord = try? await GeocodingService.shared.coordinate(for: query) {
+            guard geocoded[friend.id] == nil, !friend.city.isEmpty else { continue }
+            if let coord = try? await GeocodingService.shared.coordinate(for: friend.city) {
                 geocoded[friend.id] = coord
             }
         }
         isGeocoding = false
     }
 }
-
-// MARK: - Map Pin
 
 struct FriendMapPin: View {
     let friend: Friend
@@ -118,7 +97,7 @@ struct FriendMapPin: View {
                     .fill(friend.urgencyTier.color)
                     .frame(width: 48, height: 48)
                     .shadow(color: friend.urgencyTier.color.opacity(0.45), radius: 5, y: 2)
-                AvatarView(name: friend.name, photoURL: friend.photoURL, size: 40)
+                AvatarView(friend: friend, size: 40)
             }
             Image(systemName: "arrowtriangle.down.fill")
                 .font(.system(size: 12))
@@ -128,20 +107,18 @@ struct FriendMapPin: View {
     }
 }
 
-// MARK: - Preview
-
 #Preview {
     let config = ModelConfiguration(isStoredInMemoryOnly: true)
     let container = try! ModelContainer(for: Friend.self, Interaction.self, configurations: config)
 
-    let sampleData: [(String, ClosenessLevel, String, String?)] = [
-        ("Alex Chen",    .close,  "New York",      "United States"),
-        ("Maya Johnson", .close,  "San Francisco", "United States"),
-        ("Jordan Lee",   .good,   "London",        "United Kingdom"),
-        ("Sam Torres",   .casual, "Mexico City",   "Mexico"),
+    let sampleData: [(String, ClosenessLevel, String, String)] = [
+        ("Alex Chen",    .close,   "New York",      "US"),
+        ("Maya Johnson", .close,   "San Francisco", "US"),
+        ("Jordan Lee",   .regular, "London",        "GB"),
+        ("Sam Torres",   .casual,  "Mexico City",   "MX"),
     ]
-    for (name, closeness, city, country) in sampleData {
-        let friend = Friend(name: name, closeness: closeness, city: city, country: country)
+    for (name, closeness, city, code) in sampleData {
+        let friend = Friend(name: name, closeness: closeness, city: city, countryCode: code)
         container.mainContext.insert(friend)
     }
 

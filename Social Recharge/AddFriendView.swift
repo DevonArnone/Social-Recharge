@@ -1,10 +1,3 @@
-//
-//  AddFriendView.swift
-//  Social Recharge
-//
-//  Created by Devon Arnone on 4/8/26.
-//
-
 import SwiftUI
 import SwiftData
 
@@ -13,18 +6,15 @@ struct AddFriendView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var name = ""
-    @State private var closeness: ClosenessLevel = .good
+    @State private var closeness: ClosenessLevel = .regular
     @State private var city = ""
 
-    private var trimmedName: String {
-        name.trimmingCharacters(in: .whitespaces)
-    }
+    private var trimmedName: String { name.trimmingCharacters(in: .whitespaces) }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section("Name") {
-                    // TODO: add photo picker here
                     TextField("Friend's name", text: $name)
                 }
 
@@ -56,7 +46,7 @@ struct AddFriendView: View {
                         let friend = Friend(
                             name: trimmedName,
                             closeness: closeness,
-                            city: city.isEmpty ? nil : city
+                            city: city.trimmingCharacters(in: .whitespaces)
                         )
                         modelContext.insert(friend)
                         dismiss()
@@ -69,14 +59,12 @@ struct AddFriendView: View {
 
     private var closenessNote: String {
         switch closeness {
-        case .close:  return "Weekly check-ins expected (\(Int(closeness.decayDays)) days)"
-        case .good:   return "Every couple weeks (\(Int(closeness.decayDays)) days)"
-        case .casual: return "Monthly catch-ups are fine (\(Int(closeness.decayDays)) days)"
+        case .close:   return "Weekly check-ins expected (\(closeness.dayThreshold) days)"
+        case .regular: return "Every couple weeks (\(closeness.dayThreshold) days)"
+        case .casual:  return "Monthly catch-ups are fine (\(closeness.dayThreshold) days)"
         }
     }
 }
-
-// MARK: - Preview
 
 #Preview {
     AddFriendView()

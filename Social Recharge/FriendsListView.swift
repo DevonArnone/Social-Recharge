@@ -1,22 +1,52 @@
-//
-//  FriendsListView.swift
-//  Social Recharge
-//
-//  Created by Devon Arnone on 4/4/26.
-//
-
 import SwiftUI
 import SwiftData
+
+enum FriendFilter: String, CaseIterable {
+    case all = "All"
+    case needsAttention = "Needs Attention"
+    case doingWell = "Doing Well"
+}
+
+enum FriendSort: String, CaseIterable {
+    case mostUrgent = "Most Urgent"
+    case recentlyContacted = "Recently Contacted"
+    case nameAZ = "Name A–Z"
+}
 
 struct FriendsListView: View {
     @Environment(\.modelContext) private var modelContext
     @Query private var friends: [Friend]
 
+    @State private var searchText = ""
+    @State private var selectedFilter: FriendFilter = .all
+    @State private var selectedSort: FriendSort = .mostUrgent
     @State private var showingAddFriend = false
     @State private var isSeeding = false
 
-    private let service = RandomUserService()
-    private var sorted: [Friend] { friends.sorted { $0.urgencyScore > $1.urgencyScore } }
+    private var displayedFriends: [Friend] {
+        var result = friends
+
+        if !searchText.isEmpty {
+            result = result.filter { $0.name.localizedCaseInsensitiveContains(searchText) }
+        }
+
+        switch selectedFilter {
+        case .all: break
+        case .needsAttention: result = result.filter { $0.urgencyTier != .good }
+        case .doingWell:      result = result.filter { $0.urgencyTier == .good }
+        }
+
+        switch selectedSort {
+        case .mostUrgent:
+            result.sort { $0.urgencyScore > $1.urgencyScore }
+        case .recentlyContacted:
+            result.sort { $0.lastContactDate > $1.lastContactDate }
+        case .nameAZ:
+            result.sort { $0.name < $1.name }
+        }
+
+        return result
+    }
 
     var body: some View {
         NavigationStack {
@@ -24,20 +54,33 @@ struct FriendsListView: View {
                 if friends.isEmpty {
                     emptyState
                 } else {
-                    ScrollView {
-                        LazyVStack(spacing: 10) {
-                            ForEach(sorted) { friend in
+                    List {
+                        filterRow
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+
+                        if displayedFriends.isEmpty {
+                            noResultsRow
+                        } else {
+                            ForEach(displayedFriends) { friend in
                                 NavigationLink(destination: FriendDetailView(friend: friend)) {
-                                    FriendCard(friend: friend)
+                                    FriendRow(friend: friend)
                                 }
-                                .buttonStyle(.plain)
+                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                    Button(role: .destructive) {
+                                        modelContext.delete(friend)
+                                    } label: {
+                                        Label("Delete", systemImage: "trash")
+                                    }
+                                }
                             }
                         }
-                        .padding()
                     }
+                    .listStyle(.insetGrouped)
                 }
             }
-            .background(Color(.systemGroupedBackground))
+            .searchable(text: $searchText, prompt: "Search friends")
             .navigationTitle("Friends")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
@@ -46,12 +89,29 @@ struct FriendsListView: View {
                     }
                 }
                 ToolbarItem(placement: .secondaryAction) {
+                    Menu {
+                        ForEach(FriendSort.allCases, id: \.self) { sort in
+                            Button {
+                                selectedSort = sort
+                            } label: {
+                                if selectedSort == sort {
+                                    Label(sort.rawValue, systemImage: "checkmark")
+                                } else {
+                                    Text(sort.rawValue)
+                                }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "arrow.up.arrow.down")
+                    }
+                }
+                ToolbarItem(placement: .secondaryAction) {
                     Button {
-                        Task { await seedFromAPI() }
+                        Task { await seedDemoData() }
                     } label: {
                         Label("Load Demo Friends", systemImage: "arrow.down.circle")
                     }
-                    .disabled(isSeeding)
+                    .disabled(isSeeding || !friends.isEmpty)
                 }
             }
             .sheet(isPresented: $showingAddFriend) {
@@ -60,73 +120,86 @@ struct FriendsListView: View {
         }
     }
 
-    private var emptyState: some View {
-        VStack(spacing: 20) {
-            Image(systemName: "person.badge.plus")
-                .font(.system(size: 56))
-                .foregroundStyle(.orange)
-            Text("Add Your Friends")
-                .font(.title2).fontWeight(.semibold)
-            Text("Add contacts manually, or load demo data to see how the app works.")
-                .font(.subheadline).foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal)
-
-            Button {
-                Task { await seedFromAPI() }
-            } label: {
-                HStack(spacing: 8) {
-                    if isSeeding { ProgressView().tint(.white) }
-                    Text(isSeeding ? "Loading..." : "Load Demo Friends")
+    private var filterRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(FriendFilter.allCases, id: \.self) { filter in
+                    Button(filter.rawValue) {
+                        selectedFilter = filter
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(selectedFilter == filter ? .orange : nil)
+                    .controlSize(.small)
                 }
-                .font(.headline)
-                .padding(.horizontal, 28).padding(.vertical, 14)
-                .background(Color.orange)
-                .foregroundStyle(.white)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
             }
-            .disabled(isSeeding)
-
-            Button("Add Manually") { showingAddFriend = true }
-                .foregroundStyle(.orange)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    // TODO: probably should show the user something if this keeps failing
-    private func seedFromAPI() async {
-        // don't re-seed if we already have data
+    private var noResultsRow: some View {
+        Text("No friends match your search")
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding()
+            .listRowBackground(Color.clear)
+    }
+
+    private var emptyState: some View {
+        ContentUnavailableView {
+            Label("No Friends Yet", systemImage: "person.badge.plus")
+        } description: {
+            Text("Add contacts to start tracking your connections.")
+        } actions: {
+            Button("Add Friend") { showingAddFriend = true }
+                .buttonStyle(.borderedProminent)
+                .tint(.orange)
+
+            Button {
+                Task { await seedDemoData() }
+            } label: {
+                HStack(spacing: 6) {
+                    if isSeeding { ProgressView().controlSize(.mini) }
+                    Text(isSeeding ? "Loading..." : "Load Demo Friends")
+                }
+            }
+            .buttonStyle(.bordered)
+            .disabled(isSeeding)
+        }
+    }
+
+    private func seedDemoData() async {
         guard friends.isEmpty else { return }
         isSeeding = true
 
-        let seedData: [(closeness: ClosenessLevel, daysAgo: Int?, type: InteractionType)] = [
-            (.close,  3,   .hangout),
-            (.close,  10,  .call),
-            (.good,   5,   .text),
-            (.good,   20,  .facetime),
-            (.good,   30,  .text),
-            (.good,   8,   .call),
-            (.casual, 15,  .text),
-            (.casual, 25,  .hangout),
-            (.casual, 40,  .text),
-            (.casual, nil, .call),
+        let seedMeta: [(closeness: ClosenessLevel, rel: String, daysAgo: Int?, type: InteractionType)] = [
+            (.close,   "Friend",    3,   .hangout),
+            (.close,   "Family",    10,  .call),
+            (.regular, "Friend",    5,   .text),
+            (.regular, "Colleague", 20,  .facetime),
+            (.regular, "Friend",    30,  .text),
+            (.regular, "Friend",    8,   .call),
+            (.casual,  "Colleague", 15,  .text),
+            (.casual,  "Friend",    25,  .hangout),
+            (.casual,  "Friend",    40,  .text),
+            (.casual,  "Family",    nil, .call),
         ]
 
         do {
-            let users = try await service.fetchFriends(count: seedData.count)
-            // zip so we don't go out of bounds if the API returns fewer results
-            for (user, seed) in zip(users, seedData) {
+            let users = try await RandomUserService().fetchFriends(count: seedMeta.count)
+            for (user, meta) in zip(users, seedMeta) {
                 let friend = Friend(
                     name: user.name,
-                    closeness: seed.closeness,
-                    photoURL: user.photoURL,
+                    relationshipType: meta.rel,
+                    closeness: meta.closeness,
                     city: user.city,
-                    country: user.country
+                    photoURL: user.photoURL
                 )
                 modelContext.insert(friend)
-                if let daysAgo = seed.daysAgo {
+                if let daysAgo = meta.daysAgo {
                     let interaction = Interaction(
-                        type: seed.type,
+                        type: meta.type,
                         date: Calendar.current.date(byAdding: .day, value: -daysAgo, to: .now)!
                     )
                     modelContext.insert(interaction)
@@ -134,7 +207,6 @@ struct FriendsListView: View {
                 }
             }
         } catch {
-            print("API fetch failed, falling back to mock data: \(error.localizedDescription)")
             seedMockFallback()
         }
 
@@ -142,18 +214,18 @@ struct FriendsListView: View {
     }
 
     private func seedMockFallback() {
-        let data: [(String, ClosenessLevel, Int?, InteractionType)] = [
-            ("Alex Chen",       .close,  3,   .hangout),
-            ("Maya Johnson",    .close,  10,  .call),
-            ("Jordan Lee",      .good,   5,   .text),
-            ("Sam Torres",      .good,   20,  .facetime),
-            ("Riley Park",      .good,   30,  .text),
-            ("Casey Williams",  .casual, 15,  .call),
-            ("Drew Martinez",   .casual, 40,  .text),
-            ("Morgan Silva",    .casual, nil, .text),
+        let data: [(String, String, ClosenessLevel, Int?, InteractionType, String)] = [
+            ("Alex Chen",      "Friend",    .close,   3,   .hangout, "New York"),
+            ("Maya Johnson",   "Family",    .close,   10,  .call,    "Chicago"),
+            ("Jordan Lee",     "Friend",    .regular, 5,   .text,    "Los Angeles"),
+            ("Sam Torres",     "Colleague", .regular, 20,  .facetime,"Austin"),
+            ("Riley Park",     "Friend",    .regular, 30,  .text,    "Seattle"),
+            ("Casey Williams", "Colleague", .casual,  15,  .call,    "Boston"),
+            ("Drew Martinez",  "Friend",    .casual,  40,  .text,    "Miami"),
+            ("Morgan Silva",   "Family",    .casual,  nil, .text,    "Denver"),
         ]
-        for (name, closeness, days, type) in data {
-            let friend = Friend(name: name, closeness: closeness)
+        for (name, rel, closeness, days, type, city) in data {
+            let friend = Friend(name: name, relationshipType: rel, closeness: closeness, city: city)
             modelContext.insert(friend)
             if let d = days {
                 let interaction = Interaction(
@@ -167,88 +239,51 @@ struct FriendsListView: View {
     }
 }
 
-// MARK: - Friend Card
-
-struct FriendCard: View {
+struct FriendRow: View {
     let friend: Friend
 
     var body: some View {
-        HStack(spacing: 0) {
-            // Urgency color stripe on the left
-            Rectangle()
-                .fill(friend.urgencyTier.color)
-                .frame(width: 4)
-
-            HStack(spacing: 12) {
-                AvatarView(name: friend.name, photoURL: friend.photoURL, size: 48)
-                VStack(alignment: .leading, spacing: 3) {
+        HStack(spacing: 12) {
+            AvatarView(friend: friend, size: 46)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 4) {
                     Text(friend.name)
-                        .font(.headline).foregroundStyle(.primary)
-                    HStack(spacing: 4) {
-                        Text(friend.lastContactLabel)
-                            .font(.subheadline).foregroundStyle(.secondary)
-                        Text("·").foregroundStyle(Color(.tertiaryLabel))
-                        Text(friend.closeness.rawValue)
-                            .font(.caption).foregroundStyle(.secondary)
+                        .font(.headline)
+                    if !friend.flagEmoji.isEmpty {
+                        Text(friend.flagEmoji)
+                            .font(.subheadline)
                     }
                 }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.caption)
-                    .foregroundStyle(Color(.tertiaryLabel))
+                HStack(spacing: 4) {
+                    Text(friend.lastContactLabel)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text("·")
+                        .foregroundStyle(Color(.tertiaryLabel))
+                    Text(friend.relationshipType)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
-            .padding()
+            Spacer()
+            Circle()
+                .fill(friend.urgencyTier.color)
+                .frame(width: 10, height: 10)
         }
-        .background(Color(.secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .padding(.vertical, 2)
     }
 }
-
-// MARK: - Avatar View
-
-struct AvatarView: View {
-    let name: String
-    let photoURL: String?
-    let size: CGFloat
-
-    var body: some View {
-        if let urlStr = photoURL, let url = URL(string: urlStr) {
-            AsyncImage(url: url) { image in
-                image.resizable().scaledToFill()
-            } placeholder: {
-                initialsCircle
-            }
-            .frame(width: size, height: size)
-            .clipShape(Circle())
-        } else {
-            initialsCircle
-        }
-    }
-
-    private var initialsCircle: some View {
-        Circle()
-            .fill(Color.orange.opacity(0.18))
-            .frame(width: size, height: size)
-            .overlay(
-                Text(name.prefix(1).uppercased())
-                    .font(.system(size: size * 0.38, weight: .semibold))
-                    .foregroundStyle(.orange)
-            )
-    }
-}
-
-// MARK: - Preview
 
 #Preview {
     let config = ModelConfiguration(isStoredInMemoryOnly: true)
     let container = try! ModelContainer(for: Friend.self, Interaction.self, configurations: config)
 
     let sampleData: [(String, ClosenessLevel, Int, InteractionType)] = [
-        ("Alex Chen",      .close,  3,  .hangout),
-        ("Maya Johnson",   .close,  10, .call),
-        ("Jordan Lee",     .good,   20, .text),
-        ("Sam Torres",     .good,   30, .facetime),
-        ("Casey Williams", .casual, 3,  .text),
+        ("Alex Chen",      .close,   3,  .hangout),
+        ("Maya Johnson",   .close,   10, .call),
+        ("Jordan Lee",     .regular, 20, .text),
+        ("Sam Torres",     .regular, 30, .facetime),
+        ("Casey Williams", .casual,  3,  .text),
     ]
     for (name, closeness, daysAgo, type) in sampleData {
         let friend = Friend(name: name, closeness: closeness)

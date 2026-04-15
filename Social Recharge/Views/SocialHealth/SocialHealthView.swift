@@ -231,7 +231,7 @@ struct SocialHealthView: View {
     let friendDefs: [(String, ClosenessLevel)] = [
         ("Alex Chen",    .close),
         ("Maya Johnson", .close),
-        ("Jordan Lee",   .good),
+        ("Jordan Lee",   .regular),
         ("Sam Torres",   .casual),
     ]
     var createdFriends: [Friend] = []
