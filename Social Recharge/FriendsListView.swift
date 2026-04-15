@@ -21,6 +21,7 @@ struct FriendsListView: View {
     @State private var selectedFilter: FriendFilter = .all
     @State private var selectedSort: FriendSort = .mostUrgent
     @State private var showingAddFriend = false
+    @State private var friendToEdit: Friend?
     @State private var isSeeding = false
 
     private var displayedFriends: [Friend] {
@@ -73,6 +74,10 @@ struct FriendsListView: View {
                                     } label: {
                                         Label("Delete", systemImage: "trash")
                                     }
+                                    Button { friendToEdit = friend } label: {
+                                        Label("Edit", systemImage: "pencil")
+                                    }
+                                    .tint(.orange)
                                 }
                             }
                         }
@@ -116,6 +121,9 @@ struct FriendsListView: View {
             }
             .sheet(isPresented: $showingAddFriend) {
                 AddFriendView()
+            }
+            .sheet(item: $friendToEdit) { friend in
+                AddFriendView(existing: friend)
             }
         }
     }
