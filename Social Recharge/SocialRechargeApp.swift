@@ -1,18 +1,20 @@
-//
-//  SocialRechargeApp.swift
-//  Social Recharge
-//
-//  Created by Devon Arnone on 4/1/26.
-//
-
 import SwiftUI
 import SwiftData
 
 @main
 struct SocialRechargeApp: App {
+    @State private var prefs = AppPreferences.shared
+
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            if prefs.hasCompletedOnboarding {
+                ContentView()
+            } else {
+                OnboardingFlow()
+                    .onChange(of: prefs.hasCompletedOnboarding) { _, completed in
+                        if completed { }
+                    }
+            }
         }
         .modelContainer(for: [Friend.self, Interaction.self])
     }
