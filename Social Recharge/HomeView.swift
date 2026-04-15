@@ -18,7 +18,7 @@ struct ContentView: View {
             FriendMapView()
                 .tabItem { Label("Map", systemImage: "map.fill") }
             SocialHealthView()
-                .tabItem { Label("Health", systemImage: "chart.bar.fill") }
+                .tabItem { Label("Insights", systemImage: "chart.bar.fill") }
         }
         .tint(.orange)
     }
