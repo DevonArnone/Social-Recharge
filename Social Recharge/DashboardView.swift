@@ -2,72 +2,116 @@ import SwiftUI
 import SwiftData
 
 struct DashboardView: View {
+    @Environment(\.modelContext) private var modelContext
     @Query private var friends: [Friend]
+    @Query private var interactions: [Interaction]
 
-    private var urgentFriends: [Friend] {
+    @State private var showingLog = false
+    @State private var logTarget: Friend?
+    @State private var showingAddFriend = false
+    @State private var isSeeding = false
+
+    private let weeklyGoal = 5
+
+    private var overdueCount: Int { friends.filter { $0.urgencyTier == .overdue }.count }
+    private var checkInCount: Int { friends.filter { $0.urgencyTier == .checkIn }.count }
+
+    private var priorityFriend: Friend? {
+        friends.max(by: { $0.urgencyScore < $1.urgencyScore })
+    }
+
+    private var reachOutNext: [Friend] {
         friends
             .filter { $0.urgencyTier != .good }
             .sorted { $0.urgencyScore > $1.urgencyScore }
+            .prefix(3)
+            .map { $0 }
     }
 
-    private var wellFriends: [Friend] {
-        friends
-            .filter { $0.urgencyTier == .good }
-            .sorted { $0.lastContactDate > $1.lastContactDate }
+    private var weekInteractions: Int {
+        let start = Calendar.current.date(byAdding: .day, value: -7, to: .now)!
+        return interactions.filter { $0.date >= start }.count
     }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    HStack(spacing: 12) {
-                        StatPill(
-                            value: "\(urgentFriends.count)",
-                            label: "Need attention",
-                            color: urgentFriends.isEmpty ? .green : .orange
-                        )
-                        StatPill(value: "\(wellFriends.count)", label: "Doing well",  color: .green)
-                        StatPill(value: "\(friends.count)",     label: "Total",       color: .blue)
+            ZStack(alignment: .bottomTrailing) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) {
+                        statChips
+                        if friends.isEmpty {
+                            emptyState
+                        } else {
+                            if let top = priorityFriend, top.urgencyTier != .good {
+                                topPriorityCard(top)
+                            }
+                            if reachOutNext.count > 1 {
+                                reachOutSection
+                            }
+                            weeklyGoalCard
+                        }
                     }
+                    .padding()
+                    .padding(.bottom, 80)
+                }
+                .background(Color(.systemGroupedBackground))
 
-                    if friends.isEmpty {
-                        emptyState
-                    } else {
-                        if let topFriend = urgentFriends.first {
-                            priorityCard(for: topFriend)
-                        }
-
-                        if urgentFriends.count > 1 {
-                            friendSection(
-                                title: "Also Reach Out",
-                                friends: Array(urgentFriends.dropFirst())
-                            )
-                        }
-
-                        if !wellFriends.isEmpty {
-                            friendSection(title: "Doing Well", friends: wellFriends)
-                        }
+                fab
+                    .padding(.trailing, 20)
+                    .padding(.bottom, 24)
+            }
+            .navigationTitle("Social Recharge")
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { showingAddFriend = true } label: {
+                        Image(systemName: "person.badge.plus")
                     }
                 }
-                .padding()
+                ToolbarItem(placement: .secondaryAction) {
+                    Button {
+                        Task { await seedDemoData() }
+                    } label: {
+                        Label(
+                            friends.isEmpty ? "Load Demo Data" : "Reset Demo Data",
+                            systemImage: "arrow.clockwise"
+                        )
+                    }
+                    .disabled(isSeeding)
+                }
             }
-            .background(Color(.systemGroupedBackground))
-            .navigationTitle("Social Recharge")
+            .sheet(isPresented: $showingAddFriend) {
+                AddFriendView()
+            }
+            .sheet(item: $logTarget) { friend in
+                LogInteractionView(friend: friend)
+            }
         }
     }
 
-    private func priorityCard(for friend: Friend) -> some View {
+    private var statChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                DashChip(value: "\(overdueCount)",    label: "Overdue",    color: overdueCount > 0 ? .red : .secondary)
+                DashChip(value: "\(checkInCount)",    label: "Check in",   color: checkInCount > 0 ? .orange : .secondary)
+                DashChip(value: "\(weekInteractions)",label: "This week",  color: .blue)
+                DashChip(value: "\(friends.count)",   label: "Total",      color: .secondary)
+            }
+            .padding(.horizontal, 1)
+        }
+    }
+
+    private func topPriorityCard(_ friend: Friend) -> some View {
         NavigationLink(destination: FriendDetailView(friend: friend)) {
             HStack(spacing: 16) {
                 ZStack {
                     Circle()
                         .stroke(friend.urgencyTier.color, lineWidth: 3)
-                        .frame(width: 70, height: 70)
-                    AvatarView(friend: friend, size: 62)
+                        .frame(width: 74, height: 74)
+                    AvatarView(friend: friend, size: 66)
                 }
 
                 VStack(alignment: .leading, spacing: 5) {
-                    Label("Most Urgent", systemImage: friend.urgencyTier.icon)
+                    Label("Top Priority", systemImage: friend.urgencyTier.icon)
                         .font(.caption).fontWeight(.semibold)
                         .foregroundStyle(friend.urgencyTier.color)
                     Text(friend.name)
@@ -82,79 +126,227 @@ struct DashboardView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-
                 Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.caption)
-                    .foregroundStyle(Color(.tertiaryLabel))
+
+                Button {
+                    logTarget = friend
+                } label: {
+                    Text("Reach Out")
+                        .font(.caption).fontWeight(.semibold)
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(friend.urgencyTier.color)
+                        .foregroundStyle(.white)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
             }
             .padding()
             .background(friend.urgencyTier.color.opacity(0.08))
-            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .clipShape(RoundedRectangle(cornerRadius: 18))
             .overlay(
-                RoundedRectangle(cornerRadius: 16)
-                    .stroke(friend.urgencyTier.color.opacity(0.3), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 18)
+                    .stroke(friend.urgencyTier.color.opacity(0.25), lineWidth: 1)
             )
         }
         .buttonStyle(.plain)
     }
 
-    private func friendSection(title: String, friends: [Friend]) -> some View {
+    private var reachOutSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title)
+            Text("Reach Out Next")
                 .font(.headline)
-            ForEach(friends) { friend in
+
+            ForEach(reachOutNext) { friend in
                 NavigationLink(destination: FriendDetailView(friend: friend)) {
-                    friendRowCard(friend)
+                    HStack(spacing: 12) {
+                        AvatarView(friend: friend, size: 44)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(friend.name).font(.subheadline).fontWeight(.semibold)
+                            Text(friend.lastContactLabel)
+                                .font(.caption).foregroundStyle(friend.urgencyTier.color)
+                        }
+                        Spacer()
+                        Circle()
+                            .fill(friend.urgencyTier.color)
+                            .frame(width: 8, height: 8)
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .background(Color(.secondarySystemGroupedBackground))
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
                 .buttonStyle(.plain)
+                .swipeActions(edge: .trailing) {
+                    Button {
+                        logTarget = friend
+                    } label: {
+                        Label("Log", systemImage: "plus.circle")
+                    }
+                    .tint(.orange)
+                }
             }
         }
     }
 
-    private func friendRowCard(_ friend: Friend) -> some View {
-        HStack(spacing: 0) {
-            Rectangle()
-                .fill(friend.urgencyTier.color)
-                .frame(width: 4)
-
-            HStack(spacing: 12) {
-                AvatarView(friend: friend, size: 48)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(friend.name)
-                        .font(.headline).foregroundStyle(.primary)
-                    HStack(spacing: 4) {
-                        Text(friend.lastContactLabel)
-                            .font(.subheadline).foregroundStyle(.secondary)
-                        Text("·").foregroundStyle(Color(.tertiaryLabel))
-                        Text(friend.relationshipType)
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }
+    private var weeklyGoalCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Weekly Goal")
+                    .font(.headline)
                 Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.caption)
-                    .foregroundStyle(Color(.tertiaryLabel))
+                Text("\(weekInteractions) / \(weeklyGoal)")
+                    .font(.subheadline).fontWeight(.semibold)
+                    .foregroundStyle(weekInteractions >= weeklyGoal ? .green : .orange)
             }
-            .padding()
+
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(Color(.systemFill))
+                        .frame(height: 10)
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(weekInteractions >= weeklyGoal ? Color.green : Color.orange)
+                        .frame(
+                            width: geo.size.width * min(CGFloat(weekInteractions) / CGFloat(weeklyGoal), 1.0),
+                            height: 10
+                        )
+                        .animation(.spring(duration: 0.5), value: weekInteractions)
+                }
+            }
+            .frame(height: 10)
+
+            Text(weekInteractions >= weeklyGoal ? "Goal reached this week 🎉" : "\(weeklyGoal - weekInteractions) more to hit your weekly goal")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
+        .padding()
         .background(Color(.secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+    }
+
+    private var fab: some View {
+        Button {
+            if let first = priorityFriend {
+                logTarget = first
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "plus")
+                    .fontWeight(.semibold)
+                Text("Log Interaction")
+                    .fontWeight(.semibold)
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 14)
+            .background(Color.orange)
+            .foregroundStyle(.white)
+            .clipShape(Capsule())
+            .shadow(color: .orange.opacity(0.4), radius: 8, y: 4)
+        }
+        .disabled(friends.isEmpty)
     }
 
     private var emptyState: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 16) {
             Image(systemName: "person.2")
                 .font(.system(size: 44))
                 .foregroundStyle(.secondary)
             Text("No friends yet")
                 .font(.title3).fontWeight(.semibold)
-            Text("Head to the Friends tab to add contacts.")
+            Text("Add contacts or load demo data to get started.")
                 .font(.subheadline).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 60)
+        .padding(.top, 50)
+    }
+
+    private func seedDemoData() async {
+        isSeeding = true
+        for friend in friends { modelContext.delete(friend) }
+
+        let seedMeta: [(closeness: ClosenessLevel, rel: String, daysAgo: Int?, type: InteractionType)] = [
+            (.close,   "Friend",    3,   .hangout),
+            (.close,   "Family",    10,  .call),
+            (.regular, "Friend",    5,   .text),
+            (.regular, "Colleague", 20,  .facetime),
+            (.regular, "Friend",    30,  .text),
+            (.regular, "Friend",    8,   .call),
+            (.casual,  "Colleague", 15,  .text),
+            (.casual,  "Friend",    25,  .hangout),
+            (.casual,  "Friend",    40,  .text),
+            (.casual,  "Family",    nil, .call),
+        ]
+
+        do {
+            let users = try await RandomUserService().fetchFriends(count: seedMeta.count)
+            for (user, meta) in zip(users, seedMeta) {
+                let friend = Friend(
+                    name: user.name,
+                    relationshipType: meta.rel,
+                    closeness: meta.closeness,
+                    city: user.city,
+                    photoURL: user.photoURL
+                )
+                modelContext.insert(friend)
+                if let daysAgo = meta.daysAgo {
+                    let interaction = Interaction(
+                        type: meta.type,
+                        date: Calendar.current.date(byAdding: .day, value: -daysAgo, to: .now)!
+                    )
+                    modelContext.insert(interaction)
+                    friend.interactions.append(interaction)
+                }
+            }
+        } catch {
+            seedMockFallback()
+        }
+        isSeeding = false
+    }
+
+    private func seedMockFallback() {
+        let data: [(String, String, ClosenessLevel, Int?, InteractionType, String)] = [
+            ("Alex Chen",      "Friend",    .close,   3,   .hangout, "New York"),
+            ("Maya Johnson",   "Family",    .close,   10,  .call,    "Chicago"),
+            ("Jordan Lee",     "Friend",    .regular, 5,   .text,    "Los Angeles"),
+            ("Sam Torres",     "Colleague", .regular, 20,  .facetime,"Austin"),
+            ("Riley Park",     "Friend",    .regular, 30,  .text,    "Seattle"),
+            ("Casey Williams", "Colleague", .casual,  15,  .call,    "Boston"),
+            ("Drew Martinez",  "Friend",    .casual,  40,  .text,    "Miami"),
+            ("Morgan Silva",   "Family",    .casual,  nil, .text,    "Denver"),
+        ]
+        for (name, rel, closeness, days, type, city) in data {
+            let friend = Friend(name: name, relationshipType: rel, closeness: closeness, city: city)
+            modelContext.insert(friend)
+            if let d = days {
+                let interaction = Interaction(
+                    type: type,
+                    date: Calendar.current.date(byAdding: .day, value: -d, to: .now)!
+                )
+                modelContext.insert(interaction)
+                friend.interactions.append(interaction)
+            }
+        }
+    }
+}
+
+struct DashChip: View {
+    let value: String
+    let label: String
+    let color: Color
+
+    var body: some View {
+        VStack(spacing: 3) {
+            Text(value)
+                .font(.title3).fontWeight(.bold)
+                .foregroundStyle(color)
+            Text(label)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 }
 
