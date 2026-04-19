@@ -7,6 +7,7 @@
 
 import SwiftUI
 import SwiftData
+import UIKit
 
 struct LogInteractionView: View {
     @Environment(\.modelContext) private var modelContext
@@ -27,6 +28,7 @@ struct LogInteractionView: View {
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                         ForEach(InteractionType.allCases, id: \.self) { type in
                             TypeChip(type: type, isSelected: selectedType == type) {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                 selectedType = type
                             }
                         }
@@ -60,6 +62,7 @@ struct LogInteractionView: View {
                     let interaction = Interaction(type: selectedType, date: date, note: note)
                     modelContext.insert(interaction)
                     friend.interactions.append(interaction)
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
                     dismiss()
                 } label: {
                     Text("Save")
