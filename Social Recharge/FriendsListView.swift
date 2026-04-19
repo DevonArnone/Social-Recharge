@@ -13,6 +13,13 @@ enum FriendSort: String, CaseIterable {
     case nameAZ = "Name A–Z"
 }
 
+//
+//  FriendListView.swift
+//  Social Recharge
+//
+//  Created by Devon Arnone on 4/9/26.
+//
+
 struct FriendsListView: View {
     @Environment(\.modelContext) private var modelContext
     @Query private var friends: [Friend]
@@ -274,9 +281,12 @@ struct FriendRow: View {
                 }
             }
             Spacer()
-            Circle()
-                .fill(friend.urgencyTier.color)
-                .frame(width: 10, height: 10)
+            Text(friend.urgencyTier.label)
+                .font(.caption2).fontWeight(.medium)
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                .background(friend.urgencyTier.color.opacity(0.12))
+                .foregroundStyle(friend.urgencyTier.color)
+                .clipShape(Capsule())
         }
         .padding(.vertical, 2)
     }
