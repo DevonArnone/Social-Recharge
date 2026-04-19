@@ -3,17 +3,19 @@ import SwiftData
 
 struct DemoDataService {
     static func seed(in context: ModelContext) async {
-        let meta: [(name: String, rel: String, closeness: ClosenessLevel, city: String, countryCode: String, daysAgo: Int?, type: InteractionType)] = [
-            ("Alex Chen",      "Friend",    .close,   "New York",       "US", 3,   .hangout),
-            ("Maya Johnson",   "Family",    .close,   "Chicago",        "US", 10,  .call),
-            ("Jordan Lee",     "Friend",    .regular, "Los Angeles",    "US", 5,   .text),
-            ("Sam Torres",     "Colleague", .regular, "Austin",         "US", 20,  .facetime),
-            ("Riley Park",     "Friend",    .regular, "Seattle",        "US", 30,  .text),
-            ("Casey Williams", "Colleague", .casual,  "Boston",         "US", 8,   .call),
-            ("Elena Rossi",    "Friend",    .regular, "Rome",           "IT", 15,  .text),
-            ("Liam Nguyen",    "Friend",    .casual,  "Toronto",        "CA", 25,  .hangout),
-            ("Sofia Patel",    "Family",    .close,   "London",         "GB", 40,  .call),
-            ("Marco Díaz",     "Friend",    .casual,  "Mexico City",    "MX", nil, .text),
+        let cal = Calendar.current
+        typealias Meta = (name: String, rel: String, closeness: ClosenessLevel, city: String, countryCode: String, daysAgo: Int?, type: InteractionType, birthday: Date?)
+        let meta: [Meta] = [
+            ("Alex Chen",      "Friend",    .close,   "New York",       "US", 3,   .hangout, cal.date(from: DateComponents(year: 1993, month: 4, day: 22))),
+            ("Maya Johnson",   "Family",    .close,   "Chicago",        "US", 10,  .call,    cal.date(from: DateComponents(year: 1991, month: 4, day: 20))),
+            ("Jordan Lee",     "Friend",    .regular, "Los Angeles",    "US", 5,   .text,    nil),
+            ("Sam Torres",     "Colleague", .regular, "Austin",         "US", 20,  .facetime, nil),
+            ("Riley Park",     "Friend",    .regular, "Seattle",        "US", 30,  .text,    nil),
+            ("Casey Williams", "Colleague", .casual,  "Boston",         "US", 8,   .call,    nil),
+            ("Elena Rossi",    "Friend",    .regular, "Rome",           "IT", 15,  .text,    nil),
+            ("Liam Nguyen",    "Friend",    .casual,  "Toronto",        "CA", 25,  .hangout, nil),
+            ("Sofia Patel",    "Family",    .close,   "London",         "GB", 40,  .call,    nil),
+            ("Marco Díaz",     "Friend",    .casual,  "Mexico City",    "MX", nil, .text,    nil),
         ]
 
         for item in meta {
@@ -22,7 +24,8 @@ struct DemoDataService {
                 relationshipType: item.rel,
                 closeness: item.closeness,
                 city: item.city,
-                countryCode: item.countryCode
+                countryCode: item.countryCode,
+                birthday: item.birthday
             )
             context.insert(friend)
 

@@ -17,6 +17,8 @@ struct AddFriendView: View {
     @State private var notes = ""
     @State private var lastContactDate: Date = .now
     @State private var hasLastContact = false
+    @State private var birthday: Date = Calendar.current.date(byAdding: .year, value: -25, to: .now)!
+    @State private var hasBirthday = false
     @State private var photoItem: PhotosPickerItem?
     @State private var photoData: Data?
     @State private var showingCountryPicker = false
@@ -33,6 +35,7 @@ struct AddFriendView: View {
                 basicInfoSection
                 locationSection
                 contactHistorySection
+                birthdaySection
                 notesSection
             }
             .navigationTitle(isEditing ? "Edit Friend" : "Add Friend")
@@ -160,6 +163,15 @@ struct AddFriendView: View {
         }
     }
 
+    private var birthdaySection: some View {
+        Section("Birthday") {
+            Toggle("Add birthday", isOn: $hasBirthday)
+            if hasBirthday {
+                DatePicker("Birthday", selection: $birthday, displayedComponents: .date)
+            }
+        }
+    }
+
     private var notesSection: some View {
         Section("Notes") {
             TextField("Anything to remember...", text: $notes, axis: .vertical)
@@ -205,6 +217,10 @@ struct AddFriendView: View {
             hasLastContact = true
             lastContactDate = override
         }
+        if let bday = f.birthday {
+            hasBirthday = true
+            birthday = bday
+        }
     }
 
     private func save() {
@@ -217,6 +233,7 @@ struct AddFriendView: View {
             f.notes = notes
             f.photoData = photoData
             f.lastContactOverride = hasLastContact ? lastContactDate : nil
+            f.birthday = hasBirthday ? birthday : nil
         } else {
             let friend = Friend(
                 name: trimmedName,
@@ -226,7 +243,8 @@ struct AddFriendView: View {
                 countryCode: countryCode,
                 notes: notes,
                 photoData: photoData,
-                lastContactOverride: hasLastContact ? lastContactDate : nil
+                lastContactOverride: hasLastContact ? lastContactDate : nil,
+                birthday: hasBirthday ? birthday : nil
             )
             modelContext.insert(friend)
         }

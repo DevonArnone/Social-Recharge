@@ -56,6 +56,7 @@ class Friend {
     var photoData: Data?
     var photoURL: String?
     var lastContactOverride: Date?
+    var birthday: Date?
     var createdAt: Date
     @Relationship(deleteRule: .cascade) var interactions: [Interaction]
 
@@ -68,7 +69,8 @@ class Friend {
         notes: String = "",
         photoData: Data? = nil,
         photoURL: String? = nil,
-        lastContactOverride: Date? = nil
+        lastContactOverride: Date? = nil,
+        birthday: Date? = nil
     ) {
         self.id = UUID()
         self.name = name
@@ -80,6 +82,7 @@ class Friend {
         self.photoData = photoData
         self.photoURL = photoURL
         self.lastContactOverride = lastContactOverride
+        self.birthday = birthday
         self.createdAt = Date()
         self.interactions = []
     }
@@ -115,5 +118,37 @@ class Friend {
         return countryCode.uppercased().unicodeScalars.compactMap {
             Unicode.Scalar(base + $0.value).map(String.init)
         }.joined()
+    }
+
+    var daysUntilBirthday: Int? {
+        guard let bday = birthday else { return nil }
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: .now)
+        var comps = cal.dateComponents([.month, .day], from: bday)
+        comps.year = cal.component(.year, from: today)
+        var next = cal.date(from: comps) ?? today
+        if next < today {
+            comps.year = (comps.year ?? 0) + 1
+            next = cal.date(from: comps) ?? today
+        }
+        return cal.dateComponents([.day], from: today, to: next).day
+    }
+
+    var healthScore: Int {
+        let cal = Calendar.current
+        let cutoff = cal.date(byAdding: .day, value: -30, to: .now)!
+
+        // How current is the relationship? (0–50 pts)
+        let urgencyComponent = max(0.0, 1.0 - min(urgencyScore, 1.5)) * 50.0
+
+        // Interaction frequency vs expected rate for this closeness level (0–30 pts)
+        let recentCount = Double(interactions.filter { $0.date >= cutoff }.count)
+        let expectedPerMonth = 30.0 / Double(closeness.dayThreshold)
+        let freqComponent = min(1.0, recentCount / max(1.0, expectedPerMonth)) * 30.0
+
+        // Has this relationship been maintained at all? (0–20 pts)
+        let consistencyComponent: Double = interactions.isEmpty ? 0.0 : 20.0
+
+        return min(100, max(0, Int((urgencyComponent + freqComponent + consistencyComponent).rounded())))
     }
 }
