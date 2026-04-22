@@ -1,3 +1,11 @@
+//
+//  AddFriendView.swift
+//  Social Recharge
+//
+//  Created by Devon Arnone on 4/7/26.
+//
+
+
 import SwiftUI
 import SwiftData
 import PhotosUI

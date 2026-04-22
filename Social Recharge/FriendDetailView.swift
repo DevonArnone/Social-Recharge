@@ -102,8 +102,6 @@ struct FriendDetailView: View {
         }
     }
 
-    // MARK: - Profile Header
-
     private var profileHeader: some View {
         VStack(spacing: 14) {
             ZStack {
@@ -178,8 +176,6 @@ struct FriendDetailView: View {
         .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
-    // MARK: - Health Score Card
-
     private var healthScoreCard: some View {
         let score = friend.healthScore
         let color: Color = score >= 70 ? .green : score >= 40 ? .orange : .red
@@ -212,8 +208,6 @@ struct FriendDetailView: View {
         .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
-    // MARK: - Urgency Card
-
     private var urgencyCard: some View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
@@ -237,8 +231,6 @@ struct FriendDetailView: View {
         .background(Color(.secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 16))
     }
-
-    // MARK: - Weather Card
 
     @ViewBuilder
     private var weatherCard: some View {
@@ -274,7 +266,6 @@ struct FriendDetailView: View {
         }
     }
 
-    // MARK: - Holiday Card
 
     @ViewBuilder
     private var holidayCard: some View {
@@ -299,8 +290,6 @@ struct FriendDetailView: View {
             .clipShape(RoundedRectangle(cornerRadius: 16))
         }
     }
-
-    // MARK: - Interaction History (Timeline)
 
     private var interactionHistory: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -358,7 +347,6 @@ struct FriendDetailView: View {
         .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
-    // MARK: - Notes Card
 
     private var notesCard: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -373,8 +361,6 @@ struct FriendDetailView: View {
         .background(Color(.secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 16))
     }
-
-    // MARK: - Utility Cards
 
     private func loadingCard(_ message: String) -> some View {
         HStack(spacing: 10) {
@@ -401,8 +387,6 @@ struct FriendDetailView: View {
         .background(Color(.secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 16))
     }
-
-    // MARK: - Data Loading
 
     private func loadWeather() async {
         guard !friend.city.isEmpty else { return }

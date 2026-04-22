@@ -1,3 +1,11 @@
+//
+//  AvatarView.swift
+//  Social Recharge
+//
+//  Created by Devon Arnone on 4/15/26.
+//
+
+
 import SwiftUI
 
 struct AvatarView: View {

@@ -1,3 +1,11 @@
+//
+//  Person.swift
+//  Social Recharge
+//
+//  Created by Devon Arnone on 4/8/26.
+//
+
+
 import Foundation
 import SwiftData
 import SwiftUI

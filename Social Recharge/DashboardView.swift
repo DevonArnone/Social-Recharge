@@ -1,3 +1,11 @@
+//
+//  DashboardView.swift
+//  Social Recharge
+//
+//  Created by Devon Arnone on 4/4/26.
+//
+
+
 import SwiftUI
 import SwiftData
 
@@ -145,8 +153,6 @@ struct DashboardView: View {
         }
     }
 
-    // MARK: - Header
-
     private var greetingHeader: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(greetingText)
@@ -190,8 +196,6 @@ struct DashboardView: View {
         }
     }
 
-    // MARK: - Birthday Banner
-
     @ViewBuilder
     private var birthdayBanner: some View {
         if !upcomingBirthdays.isEmpty {
@@ -228,8 +232,6 @@ struct DashboardView: View {
             )
         }
     }
-
-    // MARK: - Top Priority Card
 
     private func topPriorityCard(_ friend: Friend) -> some View {
         NavigationLink(destination: FriendDetailView(friend: friend)) {
@@ -284,8 +286,6 @@ struct DashboardView: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: - Reach Out Section
-
     private var reachOutSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -329,8 +329,6 @@ struct DashboardView: View {
         }
     }
 
-    // MARK: - Weekly Goal Card
-
     private var weeklyGoalCard: some View {
         let goal = prefs.weeklyInteractionGoal
         let reached = weekInteractions >= goal
@@ -371,8 +369,6 @@ struct DashboardView: View {
         .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
-    // MARK: - Streak Card
-
     @ViewBuilder
     private var streakCard: some View {
         if connectionStreak >= 2 {
@@ -396,8 +392,6 @@ struct DashboardView: View {
             )
         }
     }
-
-    // MARK: - FAB
 
     private var fab: some View {
         Button {
@@ -440,7 +434,6 @@ struct DashboardView: View {
         .padding(.top, 50)
     }
 
-    // MARK: - Actions
 
     private func seedDemoData() async {
         isSeeding = true
@@ -449,8 +442,6 @@ struct DashboardView: View {
         isSeeding = false
     }
 }
-
-// MARK: - Subviews
 
 struct UrgencyRing: View {
     let friend: Friend

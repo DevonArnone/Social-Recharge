@@ -1,3 +1,10 @@
+//
+//  FriendMapView.swift
+//  Social Recharge
+//
+//  Created by Devon Arnone on 4/12/26.
+//
+
 import SwiftUI
 import SwiftData
 import MapKit

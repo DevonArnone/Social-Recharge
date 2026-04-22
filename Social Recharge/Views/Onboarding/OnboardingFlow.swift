@@ -1,6 +1,13 @@
+//
+//  OnboardingFlow.swift
+//  Social Recharge
+//
+//  Created by Devon Arnone on 4/14/26.
+//
+
+
 import SwiftUI
 import SwiftData
-import UserNotifications
 
 struct OnboardingFlow: View {
     @Environment(\.modelContext) private var modelContext
@@ -10,8 +17,7 @@ struct OnboardingFlow: View {
     var body: some View {
         switch step {
         case 0: valuePropScreen
-        case 1: startChoiceScreen
-        default: notificationScreen
+        default: startChoiceScreen
         }
     }
 
@@ -107,7 +113,7 @@ struct OnboardingFlow: View {
                     .disabled(isLoadingDemo)
 
                     Button {
-                        withAnimation { step = 2 }
+                        finishOnboarding()
                     } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "person.badge.plus")
@@ -137,65 +143,10 @@ struct OnboardingFlow: View {
         .padding(.horizontal, 24)
     }
 
-    private var notificationScreen: some View {
-        VStack(spacing: 0) {
-            Spacer()
-            VStack(spacing: 28) {
-                Image(systemName: "bell.badge.fill")
-                    .font(.system(size: 56))
-                    .foregroundStyle(.orange)
-
-                VStack(spacing: 10) {
-                    Text("Stay on top of things")
-                        .font(.title2).fontWeight(.bold)
-                        .multilineTextAlignment(.center)
-                    Text("Get a daily nudge when friends need your attention — no spam, one notification a day only when needed.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 8)
-                }
-
-                VStack(spacing: 12) {
-                    Button {
-                        Task { await requestNotifications(enable: true) }
-                    } label: {
-                        Text("Turn On Reminders")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                            .padding()
-                            .background(Color.orange)
-                            .foregroundStyle(.white)
-                            .clipShape(RoundedRectangle(cornerRadius: 16))
-                    }
-
-                    Button {
-                        finishOnboarding()
-                    } label: {
-                        Text("Not Now")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            Spacer()
-            Spacer()
-        }
-        .padding(.horizontal, 24)
-    }
-
     private func loadDemo() async {
         isLoadingDemo = true
         await DemoDataService.seed(in: modelContext)
         isLoadingDemo = false
-        withAnimation { step = 2 }
-    }
-
-    private func requestNotifications(enable: Bool) async {
-        if enable {
-            let granted = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
-            AppPreferences.shared.notificationDigestEnabled = granted
-        }
         finishOnboarding()
     }
 

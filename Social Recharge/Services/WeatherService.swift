@@ -2,7 +2,7 @@
 //  WeatherService.swift
 //  Social Recharge
 //
-//  Created by Devon Arnone on 4/8/26.
+//  Created by Devon Arnone on 4/19/26.
 //
 
 import Foundation
@@ -14,7 +14,6 @@ struct WeatherData {
     let symbolName: String
 }
 
-// Uses Open-Meteo (free, no API key needed)
 struct WeatherService {
     static func weather(at coordinate: CLLocationCoordinate2D) async throws -> WeatherData {
         let lat = coordinate.latitude
@@ -31,7 +30,6 @@ struct WeatherService {
         )
     }
 
-    // WMO weather interpretation codes → SF Symbol + readable description
     private static func wmoInfo(for code: Int) -> (symbol: String, description: String) {
         switch code {
         case 0:          return ("sun.max.fill",           "Clear sky")
@@ -46,8 +44,6 @@ struct WeatherService {
         }
     }
 }
-
-// MARK: - Decodable models
 
 private struct OpenMeteoResponse: Decodable {
     let current: CurrentWeather

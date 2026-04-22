@@ -1,3 +1,11 @@
+//
+//  AvatarService.swift
+//  Social Recharge
+//
+//  Created by Devon Arnone on 4/16/26.
+//
+
+
 import Foundation
 
 struct AvatarService {

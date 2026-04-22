@@ -1,9 +1,14 @@
+//
+//  HomeView.swift
+//  Social Recharge
+//
+//  Created by Devon Arnone on 4/1/26.
+//
+
 import SwiftUI
 import SwiftData
 
 struct ContentView: View {
-    @Query private var friends: [Friend]
-
     var body: some View {
         TabView {
             DashboardView()
@@ -16,10 +21,6 @@ struct ContentView: View {
                 .tabItem { Label("Insights", systemImage: "chart.bar.fill") }
         }
         .tint(.orange)
-        .task { await ReminderService.scheduleDigest(friends: friends) }
-        .onChange(of: friends.count) {
-            Task { await ReminderService.scheduleDigest(friends: friends) }
-        }
     }
 }
 

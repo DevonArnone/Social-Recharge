@@ -1,3 +1,11 @@
+//
+//  AppPreferences.swift
+//  Social Recharge
+//
+//  Created by Devon Arnone on 4/14/26.
+//
+
+
 import Foundation
 
 @Observable
@@ -20,19 +28,6 @@ class AppPreferences {
     var demoModeActive: Bool {
         get { UserDefaults.standard.bool(forKey: "demoModeActive") }
         set { UserDefaults.standard.set(newValue, forKey: "demoModeActive") }
-    }
-
-    var notificationDigestEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: "notificationDigestEnabled") }
-        set { UserDefaults.standard.set(newValue, forKey: "notificationDigestEnabled") }
-    }
-
-    var digestHour: Int {
-        get {
-            let val = UserDefaults.standard.integer(forKey: "digestHour")
-            return val == 0 ? 9 : val
-        }
-        set { UserDefaults.standard.set(newValue, forKey: "digestHour") }
     }
 
     private init() {}

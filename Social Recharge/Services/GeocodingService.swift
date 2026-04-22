@@ -2,14 +2,12 @@
 //  GeocodingService.swift
 //  Social Recharge
 //
-//  Created by Devon Arnone on 4/8/26.
+//  Created by Devon Arnone on 4/14/26.
 //
 
 import Foundation
 import CoreLocation
 
-// Using an actor so the coordinate cache stays thread-safe across async contexts.
-// Each geocoding call gets its own CLGeocoder instance to avoid "already geocoding" errors.
 actor GeocodingService {
     static let shared = GeocodingService()
     private var cache: [String: CLLocationCoordinate2D] = [:]

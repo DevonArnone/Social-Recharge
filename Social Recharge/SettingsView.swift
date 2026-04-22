@@ -1,3 +1,10 @@
+//
+//  SettingsView.swift
+//  Social Recharge
+//
+//  Created by Devon Arnone on 4/13/26.
+//
+
 import SwiftUI
 import SwiftData
 
@@ -11,7 +18,6 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 goalSection
-                notificationsSection
                 dataSection
             }
             .navigationTitle("Settings")
@@ -44,42 +50,6 @@ struct SettingsView: View {
         }
     }
 
-    private var notificationsSection: some View {
-        Section("Reminders") {
-            Toggle("Daily Digest", isOn: Binding(
-                get: { prefs.notificationDigestEnabled },
-                set: { newValue in
-                    prefs.notificationDigestEnabled = newValue
-                    Task {
-                        if newValue {
-                            await ReminderService.scheduleDigest(friends: [])
-                        } else {
-                            await ReminderService.cancelDigest()
-                        }
-                    }
-                }
-            ))
-
-            if prefs.notificationDigestEnabled {
-                DatePicker(
-                    "Reminder Time",
-                    selection: Binding(
-                        get: {
-                            var comps = DateComponents()
-                            comps.hour = prefs.digestHour
-                            comps.minute = 0
-                            return Calendar.current.date(from: comps) ?? .now
-                        },
-                        set: { date in
-                            prefs.digestHour = Calendar.current.component(.hour, from: date)
-                        }
-                    ),
-                    displayedComponents: .hourAndMinute
-                )
-            }
-        }
-    }
-
     private var dataSection: some View {
         Section("Data") {
             Button {
@@ -95,7 +65,8 @@ struct SettingsView: View {
                         ProgressView().controlSize(.small)
                     }
                     Text(isResettingDemo ? "Loading..." : "Reset Demo Data")
-                        .foregroundStyle(isResettingDemo ? .secondary : .orange)
+                        .foregroundStyle(isResettingDemo ? .secondary : .primary)
+                        .foregroundColor(isResettingDemo ? nil : .orange)
                 }
             }
             .disabled(isResettingDemo)

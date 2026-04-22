@@ -1,3 +1,11 @@
+//
+//  SocialHealthView.swift
+//  Social Recharge
+//
+//  Created by Devon Arnone on 4/17/26.
+//
+
+
 import SwiftUI
 import SwiftData
 import Charts
